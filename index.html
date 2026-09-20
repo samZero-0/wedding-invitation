@@ -255,27 +255,31 @@ h2.on-green{color:#E3C98E}
 /* ============================================================
    COUPLE
    ============================================================ */
-.pair{display:grid; grid-template-columns:1fr; gap:34px; margin-top:26px}
+.pair{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:24px; align-items:start}
+.pair .heart{grid-column:1 / -1}
 .person h3{
-  margin:16px 0 2px; font-weight:400; font-size:24px;
-  letter-spacing:.06em; color:var(--maroon);
+  margin:12px 0 2px; font-weight:400;
+  font-size: clamp(17px, 4.9vw, 22px); line-height:1.25;
+  letter-spacing:.02em; color:var(--maroon);
 }
-.person .role{font-size:12px; letter-spacing:.32em; text-transform:uppercase; color:var(--green-soft)}
-.person .parents{font-size:15px; margin-top:8px; color:var(--green); max-width:30ch; margin-inline:auto}
-.person .parents span{display:block; font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--green-soft); margin-bottom:4px}
+.person .role{font-size:10.5px; letter-spacing:.22em; text-transform:uppercase; color:var(--green-soft)}
+.person .parents{font-size:13px; line-height:1.5; margin-top:7px; color:var(--green); max-width:24ch; margin-inline:auto}
+.person .parents span{display:block; font-size:10.5px; letter-spacing:.16em; text-transform:uppercase; color:var(--green-soft); margin-bottom:3px}
 
-/* arch shaped photo slot */
+/* arch shaped photo, sized by its column so two fit on any phone */
 .portrait{
-  width:178px; height:238px; margin:0 auto;
-  border-radius: 90px 90px 8px 8px;
+  width:100%; max-width:172px; margin:0 auto;
+  aspect-ratio: 3 / 4;
+  border-radius: 50% 50% 6px 6px / 34% 34% 6px 6px;
   border:1px solid var(--gold);
-  padding:7px;
+  padding:6px;
   background: #fff;
 }
+@supports not (aspect-ratio: 3 / 4){ .portrait{height:224px} }
 .portrait > *{
   width:100%; height:100%;
-  border-radius: 84px 84px 4px 4px;
-  object-fit:cover; object-position: center 22%;
+  border-radius: 50% 50% 3px 3px / 33% 33% 3px 3px;
+  object-fit:cover; object-position: center 20%;
   display:block;
   background: linear-gradient(160deg,#E3E7DC,#D6D2C2);
 }
@@ -389,12 +393,17 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
 /* ============================================================
    WIDER SCREENS: the card keeps its phone width, the shell shows
    ============================================================ */
+/* small phones: give the two columns a little more room */
+@media (max-width:380px){
+  :root{--pad:18px}
+  .pair{gap:12px}
+  .person .parents{font-size:12.5px}
+}
+
 @media (min-width:768px){
   :root{--pad:34px}
   .card{margin:26px auto; border-radius:3px}
-  .pair{grid-template-columns:1fr 1fr; gap:22px; align-items:start}
-  .pair .heart{grid-column:1 / -1; order:-1}
-  .portrait{width:150px; height:200px}
+  .pair{gap:22px}
   .person .parents{font-size:14px}
 }
 
@@ -667,89 +676,133 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
 (function () {
   "use strict";
 
+  /* Every block runs inside its own guard. If one feature fails on some
+     browser, the rest of the page carries on. The countdown goes first,
+     so nothing below it can ever stop the clock.                        */
+  function safe(name, fn) {
+    try { fn(); }
+    catch (e) { if (window.console && console.error) console.error("[invite] " + name + ":", e); }
+  }
+
   /* ---------- 1. the date, in one place ---------- */
   var WEDDING = new Date("2026-12-18T13:00:00+06:00");
+  if (isNaN(WEDDING.getTime())) WEDDING = new Date(2026, 11, 18, 13, 0, 0);
 
-  /* ---------- 2. opening the invitation ---------- */
-  var veil = document.getElementById("veil");
-  var card = document.getElementById("card");
-
-  function open() {
-    veil.classList.add("opening");
-    card.classList.add("opened");
-    document.body.classList.remove("locked");
-    setTimeout(function () { veil.classList.add("gone"); }, 1200);
-    tryMusic();
-  }
-  document.getElementById("openBtn").addEventListener("click", open);
-
-  /* ---------- 3. countdown ---------- */
-  var d = document.getElementById("d"), h = document.getElementById("h"),
-      m = document.getElementById("m"), s = document.getElementById("s");
+  /* ---------- 2. countdown ---------- */
+  var beat = null;
 
   function pad(n, w) { n = String(n); while (n.length < w) n = "0" + n; return n; }
 
   function tick() {
-    var gap = WEDDING - new Date();
+    var gap = WEDDING.getTime() - Date.now();
     if (gap <= 0) {
-      document.getElementById("clock").innerHTML =
+      if (beat) { clearInterval(beat); beat = null; }
+      var clock = document.getElementById("clock");
+      if (clock) clock.innerHTML =
         '<p class="lead" style="color:#E3C98E; font-size:22px">Today is the day</p>';
       return;
     }
     var sec = Math.floor(gap / 1000);
-    d.textContent = pad(Math.floor(sec / 86400), 3);
-    h.textContent = pad(Math.floor(sec / 3600) % 24, 2);
-    m.textContent = pad(Math.floor(sec / 60) % 60, 2);
-    s.textContent = pad(sec % 60, 2);
+    var set = function (id, v, w) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = pad(v, w);
+    };
+    set("d", Math.floor(sec / 86400), 3);
+    set("h", Math.floor(sec / 3600) % 24, 2);
+    set("m", Math.floor(sec / 60) % 60, 2);
+    set("s", sec % 60, 2);
   }
-  tick();
-  setInterval(tick, 1000);
+
+  function beatOn() {
+    if (beat) clearInterval(beat);
+    tick();
+    beat = setInterval(tick, 1000);
+  }
+
+  safe("countdown", function () {
+    beatOn();
+    /* phones freeze timers in background tabs, so resync on the way back */
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) beatOn();
+    });
+    window.addEventListener("focus", beatOn);
+    window.addEventListener("pageshow", beatOn);
+  });
+
+  /* ---------- 3. opening the invitation ---------- */
+  var veil = document.getElementById("veil");
+  var card = document.getElementById("card");
+
+  function open() {
+    safe("open", function () {
+      veil.classList.add("opening");
+      card.classList.add("opened");
+      document.body.classList.remove("locked");
+      setTimeout(function () { veil.classList.add("gone"); }, 1200);
+    });
+    safe("music start", function () { tryMusic(); });
+  }
+
+  safe("seal", function () {
+    document.getElementById("openBtn").addEventListener("click", open);
+  });
 
   /* ---------- 4. add to calendar ---------- */
-  var cal = "https://calendar.google.com/calendar/render?action=TEMPLATE"
-    + "&text=" + encodeURIComponent("Wedding of Samin & Hannan")
-    + "&dates=20261218T070000Z/20261218T120000Z"
-    + "&details=" + encodeURIComponent("We would love to have you with us.")
-    + "&location=" + encodeURIComponent("The Green Lounge, 13th floor, Rupayan Shopping Complex, Bashundhara R/A, Dhaka");
-  document.getElementById("calBtn").setAttribute("href", cal);
+  safe("calendar", function () {
+    var cal = "https://calendar.google.com/calendar/render?action=TEMPLATE"
+      + "&text=" + encodeURIComponent("Wedding of Samin & Hannan")
+      + "&dates=20261218T070000Z/20261218T120000Z"
+      + "&details=" + encodeURIComponent("We would love to have you with us.")
+      + "&location=" + encodeURIComponent("The Green Lounge, 13th floor, Rupayan Shopping Complex, Bashundhara R/A, Dhaka");
+    document.getElementById("calBtn").setAttribute("href", cal);
+  });
 
   /* ---------- 5. reveal on scroll ---------- */
-  var items = document.querySelectorAll(".reveal");
-  var steps = document.querySelectorAll(".tl li");
-  var tlLine = document.querySelector(".tl");
+  safe("reveals", function () {
+    var items = document.querySelectorAll(".reveal");
+    var steps = document.querySelectorAll(".tl li");
+    var tlLine = document.querySelector(".tl");
 
-  if ("IntersectionObserver" in window) {
+    function showAll() {
+      Array.prototype.forEach.call(items, function (el) { el.classList.add("in"); });
+      Array.prototype.forEach.call(steps, function (el) { el.classList.add("in"); });
+      if (tlLine) tlLine.classList.add("in");
+    }
+
+    if (!("IntersectionObserver" in window)) { showAll(); return; }
+
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
       });
     }, { threshold: 0.12, rootMargin: "0px 0px -8% 0px" });
-    items.forEach(function (el) { io.observe(el); });
+    Array.prototype.forEach.call(items, function (el) { io.observe(el); });
 
     /* the timeline reveals step by step, so the day unfolds as you scroll */
     var tio = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         if (!e.isIntersecting) return;
-        tlLine.classList.add("in");
+        if (tlLine) tlLine.classList.add("in");
         e.target.classList.add("in");
         tio.unobserve(e.target);
       });
     }, { threshold: 0.45, rootMargin: "0px 0px -12% 0px" });
-    steps.forEach(function (el, i) {
-      /* small stagger, so two items entering together still arrive in order */
+    Array.prototype.forEach.call(steps, function (el, i) {
       el.style.transitionDelay = (i % 3) * 90 + "ms";
       tio.observe(el);
     });
-  } else {
-    items.forEach(function (el) { el.classList.add("in"); });
-    steps.forEach(function (el) { el.classList.add("in"); });
-    tlLine.classList.add("in");
-  }
+  });
 
   /* ---------- 6. petals in the hero ---------- */
-  var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!calm) {
+  var calm = false;
+  safe("motion check", function () {
+    calm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  });
+
+  safe("petals", function () {
+    if (calm) return;
     var box = document.getElementById("petals"), i, p;
+    if (!box) return;
     for (i = 0; i < 14; i++) {
       p = document.createElement("i");
       p.className = "petal";
@@ -758,7 +811,7 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
       p.style.animationDelay = (Math.random() * 10) + "s";
       box.appendChild(p);
     }
-  }
+  });
 
   /* ---------- 7. ambient music ----------
      No audio file needed. The page generates a soft harp figure over a
@@ -766,8 +819,8 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
      and there is no licensing to worry about. If you would rather use a
      real track, put it at assets/music.mp3 and it takes over instead.   */
   var btn = document.getElementById("music");
-  var track = null;                 /* mp3, if one is found              */
-  var ctx, master, pad = [], timer; /* generated fallback                */
+  var song = null;                  /* mp3, if one is found              */
+  var ctx, master, pad2 = [], loop;  /* generated fallback                */
   var on = false;
 
   var SCALE = [293.66, 329.63, 369.99, 440.00, 493.88,
@@ -776,10 +829,10 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
 
   function room() {                 /* a short, soft reverb tail         */
     var len = Math.floor(ctx.sampleRate * 2.6);
-    var buf = ctx.createBuffer(2, len, ctx.sampleRate), c, i, d;
+    var buf = ctx.createBuffer(2, len, ctx.sampleRate), c, i, dd;
     for (c = 0; c < 2; c++) {
-      d = buf.getChannelData(c);
-      for (i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+      dd = buf.getChannelData(c);
+      for (i = 0; i < len; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
     }
     var cv = ctx.createConvolver();
     cv.buffer = buf;
@@ -803,9 +856,9 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
     if (!AC) return false;
     ctx = new AC();
 
-    var out = ctx.createGain();          /* master volume                */
+    var out = ctx.createGain();
     out.gain.value = 0;
-    var filt = ctx.createBiquadFilter(); /* takes the edge off           */
+    var filt = ctx.createBiquadFilter();
     filt.type = "lowpass"; filt.frequency.value = 2400;
     var wet = ctx.createGain(); wet.gain.value = 0.34;
     var verb = room();
@@ -821,15 +874,14 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
           lfo = ctx.createOscillator(), lg = ctx.createGain();
       o.type = "sine"; o.frequency.value = f;
       g.gain.value = i ? 0.035 : 0.05;
-      lfo.frequency.value = 0.05 + i * 0.02;      /* very slow swell     */
+      lfo.frequency.value = 0.05 + i * 0.02;
       lg.gain.value = i ? 0.018 : 0.025;
       lfo.connect(lg); lg.connect(g.gain);
       o.connect(g); g.connect(filt);
       o.start(); lfo.start();
-      pad.push(o, lfo);
+      pad2.push(o, lfo);
     });
 
-    /* one note every couple of seconds, sometimes a second one with it */
     function note() {
       var t = ctx.currentTime + 0.05;
       var i = Math.floor(Math.random() * SCALE.length);
@@ -838,7 +890,7 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
         var j = Math.min(SCALE.length - 1, i + 2);
         pluck(SCALE[j], t + 0.11, 0.18);
       }
-      timer = setTimeout(note, 1500 + Math.random() * 1800);
+      loop = setTimeout(note, 1500 + Math.random() * 1800);
     }
     note();
     return true;
@@ -853,54 +905,54 @@ footer .small{color:#E2BFA8; letter-spacing:.24em; text-transform:uppercase; fon
   }
 
   function start() {
-    if (track) { track.volume = 0; track.play(); lift(); return; }
-    if (!ctx && !build()) { btn.style.display = "none"; return; }
+    if (song) { song.volume = 0; song.play(); lift(); return; }
+    if (!ctx && !build()) { if (btn) btn.style.display = "none"; return; }
     if (ctx.state === "suspended") ctx.resume();
     fade(VOLUME, 3);
   }
 
-  function lift() {                      /* fade the mp3 up by hand      */
+  function lift() {
     var v = 0, id = setInterval(function () {
       v += 0.01;
-      if (!track || v >= 0.30) { clearInterval(id); return; }
-      track.volume = v;
+      if (!song || v >= 0.30) { clearInterval(id); return; }
+      song.volume = v;
     }, 100);
   }
 
   function stop() {
-    if (track) { track.pause(); return; }
+    if (song) { song.pause(); return; }
     fade(0, 0.8);
     setTimeout(function () { if (!on && ctx) ctx.suspend(); }, 900);
   }
 
-  /* called from open(): look for an mp3 first, then start either way */
   function tryMusic() {
+    if (!btn) return;
     btn.style.display = "grid";
     var probe = new Audio("assets/music.mp3");
     probe.loop = true;
     probe.addEventListener("canplaythrough", function () {
       if (on) return;
-      track = probe;
-      on = true; btn.classList.add("on"); start();
+      song = probe;
+      on = true; btn.classList.add("on"); safe("music", start);
     });
     probe.addEventListener("error", function () {
       if (on) return;
-      on = true; btn.classList.add("on"); start();
+      on = true; btn.classList.add("on"); safe("music", start);
     });
     probe.load();
   }
 
-  btn.addEventListener("click", function () {
-    on = !on;
-    btn.classList.toggle("on", on);
-    btn.setAttribute("aria-label", on ? "Pause music" : "Play music");
-    if (on) start(); else stop();
-  });
-
-  /* go quiet when the tab is in the background */
-  document.addEventListener("visibilitychange", function () {
-    if (!on) return;
-    if (document.hidden) stop(); else start();
+  safe("music button", function () {
+    btn.addEventListener("click", function () {
+      on = !on;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-label", on ? "Pause music" : "Play music");
+      safe("music toggle", function () { if (on) start(); else stop(); });
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!on) return;
+      safe("music visibility", function () { if (document.hidden) stop(); else start(); });
+    });
   });
 })();
 </script>
